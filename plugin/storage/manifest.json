@@ -1,0 +1,6 @@
+{
+  "folio": 1,
+  "requires": ["df", "awk", "jq"],
+  "poll": { "command": ["./disks"], "every": 60 },
+  "section": { "title": "Storage", "rows": "all" }
+}

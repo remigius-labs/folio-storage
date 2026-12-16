@@ -1,0 +1,61 @@
+#!/bin/sh
+# One row per real disk, short enough for the sidebar: a ring icon and a bar
+# of nine steps, both as full as the disk. The row is only there to be looked
+# at, so opening it does nothing. A disk mounted in several places (btrfs
+# subvolumes) is listed once, at its shortest path.
+df -B1 --output=source,fstype,size,used,avail,target 2>/dev/null | awk '
+  NR == 1 { next }
+  {
+    source = $1; type = $2; size = $3; used = $4; avail = $5
+    target = $6
+    for (i = 7; i <= NF; i++) target = target " " $i
+    if (source !~ /^\/dev\//) next
+    if (type ~ /^(tmpfs|devtmpfs|efivarfs|overlay|squashfs|iso9660)$/) next
+    if (target ~ /^\/(boot|efi)(\/|$)/) next
+    if (size + 0 <= 0) next
+    if (!(source in best) || length(target) < length(best[source])) {
+      if (!(source in best)) order[++n] = source
+      best[source] = target; sz[source] = size; us[source] = used; av[source] = avail
+    }
+  }
+  END {
+    for (k = 1; k <= n; k++) {
+      s = order[k]
+      printf "%s\t%s\t%s\t%s\n", sz[s], us[s], av[s], best[s]
+    }
+  }
+' | jq -Rsc '
+  def gb: (. / 1073741824) as $g
+    | if $g >= 100 then "\($g | round) GB"
+      elif $g >= 1 then "\(($g * 10 | round) / 10) GB"
+      else "\((. / 1048576) | round) MB" end;
+  # The icon is a ring, a twelfth fuller with each step.
+  def icon($pct; $used): (($pct * 12 / 100) | round) as $r
+    | (if $used > 0 and $r < 1 then 1 elif $r > 12 then 12 else $r end) as $step
+    | "icons/ring-" + (if $step < 10 then "0" else "" end) + ($step | tostring) + ".svg";
+  # The bar is nine progress-bar glyphs of the Nerd Font: a left end, middles
+  # and a right end, each full or empty.
+  def bars($pct; $used; $n): (($pct * $n / 100) | round) as $r
+    | (if $used > 0 and $r < 1 then 1 elif $r > $n then $n else $r end) as $full
+    | [range(0; $n) | . as $i
+        | (if $i < $full then 0 else 3 end) + (if $i == 0 then 0 elif $i == $n - 1 then 2 else 1 end)
+        | ["\uee03", "\uee04", "\uee05", "\uee00", "\uee01", "\uee02"][.]]
+    | join("");
+  {
+    items: [
+      split("\n")[] | select(length > 0) | split("\t")
+      | (.[0] | tonumber) as $size | (.[1] | tonumber) as $used | (.[2] | tonumber) as $free
+      | .[3] as $path
+      | select($used + $free > 0)
+      | (($used / ($used + $free)) * 100 | round) as $pct
+      | {
+          id: $path,
+          name: bars($pct; $used; 9),
+          icon: icon($pct; $used),
+          subtitle: "\($pct)% used, \($free | gb) free",
+          details: [["Disk", (if $path == "/" then "System" else ($path | split("/") | last) end)], ["Full", "\($pct)%"], ["Used", ($used | gb)], ["Free", ($free | gb)], ["Size", ($size | gb)], ["Mounted at", $path]],
+          open: { run: ["true"] }
+        }
+    ]
+  }
+' 2>/dev/null || echo '{"items":[]}'
