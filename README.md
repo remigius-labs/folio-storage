@@ -11,8 +11,9 @@ Where it sits in the sidebar:
 ## Install
 
 ```
+git clone https://github.com/remigius-labs/folio-storage
 mkdir -p ~/.local/share/folio/plugins
-cp -r plugin/storage ~/.local/share/folio/plugins/
+cp -r folio-storage/plugin/storage ~/.local/share/folio/plugins/
 ```
 
 Then restart Files. The bar uses the progress-bar glyphs of a Nerd Font.
